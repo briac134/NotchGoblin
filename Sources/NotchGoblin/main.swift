@@ -4,7 +4,8 @@ MainActor.assumeIsolated {
     let application = NSApplication.shared
     let delegate = AppDelegate()
     application.delegate = delegate
-    withExtendedLifetime(delegate) {
+    let dragPeekController = DragPeekController()
+    withExtendedLifetime((delegate, dragPeekController)) {
         application.run()
     }
 }
