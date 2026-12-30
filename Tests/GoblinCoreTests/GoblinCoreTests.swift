@@ -28,3 +28,12 @@ final class GoblinCoreTests: XCTestCase {
         }
     }
 }
+
+    func testFileDragGateRequiresAllFreshDragEvidence() {
+        XCTAssertTrue(FileDragGate.shouldShow(leftButtonHeld: true, pasteboardChangedSinceMouseDown: true, containsFileURLs: true, distance: 5))
+        XCTAssertFalse(FileDragGate.shouldShow(leftButtonHeld: false, pasteboardChangedSinceMouseDown: true, containsFileURLs: true, distance: 5))
+        XCTAssertFalse(FileDragGate.shouldShow(leftButtonHeld: true, pasteboardChangedSinceMouseDown: false, containsFileURLs: true, distance: 5))
+        XCTAssertFalse(FileDragGate.shouldShow(leftButtonHeld: true, pasteboardChangedSinceMouseDown: true, containsFileURLs: false, distance: 5))
+        XCTAssertFalse(FileDragGate.shouldShow(leftButtonHeld: true, pasteboardChangedSinceMouseDown: true, containsFileURLs: true, distance: 3.99))
+        XCTAssertFalse(FileDragGate.shouldShow(leftButtonHeld: true, pasteboardChangedSinceMouseDown: true, containsFileURLs: true, distance: 0))
+    }

@@ -23,8 +23,11 @@ final class KoboldPeekView: NSView {
     private var pull: CGFloat = 0
     private var animationTimer: Timer?
     private var message: String?
+    private var isGrabbing = false
+    private var isReaching = false
+    private var isLooking = false
     private var lastDragPoint: NSPoint = .zero
-    private let spriteSize = NSSize(width: 144, height: 150)
+    private let spriteSize = NSSize(width: 144, height: 128)
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -69,6 +72,7 @@ final class KoboldPeekView: NSView {
         guard draggingFile != dragging else { return }
         draggingFile = dragging
         if dragging { animatePeek(to: 1) }
+        else { isGrabbing = false; isReaching = false; isLooking = false }
     }
 
     func hideAfterDrop() { animatePeek(to: 0) }
@@ -80,6 +84,7 @@ final class KoboldPeekView: NSView {
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         lastDragPoint = convert(sender.draggingLocation, from: nil)
+        isReaching = true; isGrabbing = false; isLooking = false
         guard hasFileURLs(sender.draggingPasteboard) else { return [] }
         needsDisplay = true
         return acceptedOperation(from: sender.draggingSourceOperationMask)
@@ -106,7 +111,7 @@ final class KoboldPeekView: NSView {
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         let accepted = delegate?.acceptDrop(sender) ?? false
-        if accepted { animatePull() }
+        if accepted { isGrabbing = true; isReaching = false; animatePull() }
         return accepted
     }
 
@@ -183,11 +188,12 @@ final class KoboldPeekView: NSView {
         else { mousePoint = lastDragPoint }
         let close = acceptsPoint(mousePoint)
         let blink = Int(Date.timeIntervalSinceReferenceDate * 2.5) % 17 == 0
+        isLooking = draggingFile && mousePoint.x < centerX
         let state: String
-        if pull > 0.03 { state = "kobold-grabbing" }
-        else if close { state = "kobold-reaching" }
+        if isGrabbing || pull > 0.03 { state = "kobold-grabbing" }
+        else if isReaching || close { state = "kobold-reaching" }
         else if blink { state = "kobold-blink" }
-        else if draggingFile && mousePoint.x < centerX { state = "kobold-looking" }
+        else if isLooking { state = "kobold-looking" }
         else { state = "kobold-idle" }
 
         var rect = spriteRect

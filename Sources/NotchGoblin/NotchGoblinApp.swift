@@ -9,6 +9,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var monitors: [Any] = []
     private var pollTimer: Timer?
     private var isFileDrag = false
+    private var mouseDownPasteboardChangeCount: Int?
+    private var mouseDownPoint: NSPoint?
     private var dismissAfter: Date?
     private var koboldView: KoboldPeekView?
     private var screenObserver: NSObjectProtocol?
@@ -133,15 +135,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func handleGlobalEvent(_ event: NSEvent) {
-        if event.type == .leftMouseDown { isFileDrag = false }
-        if event.type == .leftMouseDragged {
-            let board = NSPasteboard(name: .drag)
-            if !fileURLs(from: board).isEmpty { beginFileDrag() }
-        }
-        updateMouseReception()
-        if event.type == .leftMouseUp || event.type == .rightMouseUp {
+        let board = NSPasteboard(name: .drag)
+        if event.type == .leftMouseDown {
+            // The drag pasteboard may retain stale URLs or change on activation;
+            // anchor freshness to this exact mouse-down, never to app launch.
+            isFileDrag = false
+            dismissAfter = nil
+            mouseDownPasteboardChangeCount = board.changeCount
+            mouseDownPoint = NSEvent.mouseLocation
+            koboldView?.setDraggingFile(false)
+            panel.ignoresMouseEvents = true
+            panel.orderOut(nil)
+        } else if event.type == .leftMouseUp || event.type == .rightMouseUp {
+            mouseDownPasteboardChangeCount = nil
+            mouseDownPoint = nil
             endFileDrag(grace: 0.62)
         }
+        if event.type == .leftMouseDragged { considerStartingDrag(board: board) }
+        updateMouseReception()
+    }
+
+    private func considerStartingDrag(board: NSPasteboard) {
+        guard let baseline = mouseDownPasteboardChangeCount, let origin = mouseDownPoint else { return }
+        let point = NSEvent.mouseLocation
+        let dx = point.x - origin.x, dy = point.y - origin.y
+        let distance = (dx * dx + dy * dy).squareRoot()
+        let shouldShow = FileDragGate.shouldShow(
+            leftButtonHeld: NSEvent.pressedMouseButtons & 1 != 0,
+            pasteboardChangedSinceMouseDown: board.changeCount != baseline,
+            containsFileURLs: !fileURLs(from: board).isEmpty, distance: Double(distance))
+        if shouldShow { beginFileDrag() }
     }
 
     private func pollCursor() {
@@ -153,19 +176,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let board = NSPasteboard(name: .drag)
         let leftButtonDown = NSEvent.pressedMouseButtons & 1 != 0
-        if !leftButtonDown {
+        if leftButtonDown {
+            considerStartingDrag(board: board)
+        } else {
             if isFileDrag && dismissAfter == nil { endFileDrag(grace: 0.62) }
             if let deadline = dismissAfter, Date() >= deadline {
                 dismissAfter = nil
                 isFileDrag = false
+                mouseDownPasteboardChangeCount = nil
+                mouseDownPoint = nil
                 koboldView?.setDraggingFile(false)
                 koboldView?.hideAfterDrop()
                 panel.ignoresMouseEvents = true
                 panel.orderOut(nil)
             }
-        } else if !fileURLs(from: board).isEmpty {
-            // Discover file drags already underway even when the source application's initial mouse-down was missed.
-            beginFileDrag()
         }
         updateMouseReception()
     }
@@ -187,6 +211,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Do not disable the registered NSView on mouse-up: AppKit may still be delivering
         // performDragOperation. Leave the window receptive for a short drop-completion grace.
         dismissAfter = Date().addingTimeInterval(grace)
+        mouseDownPasteboardChangeCount = nil
+        mouseDownPoint = nil
     }
 
     private func updateMouseReception() {

@@ -59,3 +59,11 @@ public struct StashedFileRecord: Equatable, Sendable {
         self.filename = originalURL.lastPathComponent
     }
 }
+
+/// Pure gate for showing the kobold: a file drag must be a fresh, real left-button drag.
+public enum FileDragGate {
+    public static func shouldShow(leftButtonHeld: Bool, pasteboardChangedSinceMouseDown: Bool,
+                                  containsFileURLs: Bool, distance: Double, threshold: Double = 4) -> Bool {
+        leftButtonHeld && pasteboardChangedSinceMouseDown && containsFileURLs && distance >= threshold
+    }
+}
