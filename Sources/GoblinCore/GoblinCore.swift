@@ -18,15 +18,15 @@ public enum FileCategory: String, CaseIterable, Sendable {
 
     public func quips(filename: String) -> [String] {
         switch self {
-        case .image: return ["A snack with excellent pixels.", "I give it 10/10 eyes.", "Finally, art I can digest."]
-        case .video: return ["I watched the whole thing. Delicious.", "The plot was thin; the file was not.", "Nom nom, moving pictures."]
-        case .audio: return ["That hit the right note. In my stomach.", "I ate the beat.", "Silence never tasted so good."]
-        case .document: return ["I filed that under lunch.", "Your paperwork is now stomachwork.", "Consider this document… digested."]
-        case .archive: return ["Compressed calories!", "I unpacked it directly into my belly.", "No need to extract; I did."]
-        case .code: return ["It compiled into a burp.", "Syntax error: file missing (tasty).", "I ate your homework. You're welcome."]
-        case .app: return ["Apps are too powerful to snack on."]
-        case .folder: return ["Folders are too lumpy to eat."]
-        case .other: return ["Mystery flavor!", "I have no idea what that was. More!", "A weird little treat."]
+        case .image: return ["Lovely picture. I'll keep it safe.", "A little color for my hideaway.", "Tucked away without a scratch."]
+        case .video: return ["That's going backstage for a moment.", "A moving picture, safely stowed.", "I'll keep that tucked behind the notch."]
+        case .audio: return ["A quiet place for that sound.", "Safely tucked away, note and all.", "I'll keep it out of sight for now."]
+        case .document: return ["Filed safely behind the notch.", "Your paperwork is tucked away.", "I'll keep that page right here."]
+        case .archive: return ["Securely tucked away, zipped and all.", "I'll keep that bundle safe.", "No unpacking needed; it's safely stowed."]
+        case .code: return ["That code is safely under wraps.", "A little hideaway for your source.", "Tucked away; nothing lost."]
+        case .app: return ["Apps stay right where they are."]
+        case .folder: return ["Folders stay right where they are."]
+        case .other: return ["Safely tucked away behind the notch.", "A mystery file, kept safe.", "Out of sight, but easy to restore."]
         }
     }
 }
@@ -48,7 +48,7 @@ public enum RestoreName {
     }
 }
 
-public struct EatenRecord: Equatable, Sendable {
+public struct StashedFileRecord: Equatable, Sendable {
     public let originalURL: URL
     public let trashedURL: URL
     public let filename: String

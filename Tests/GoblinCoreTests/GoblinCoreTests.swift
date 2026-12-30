@@ -24,7 +24,7 @@ final class GoblinCoreTests: XCTestCase {
 
     func testQuipsAvailableByCategory() {
         for category in FileCategory.allCases {
-            XCTAssertFalse(category.quips(filename: "snack").isEmpty)
+            XCTAssertFalse(category.quips(filename: "sample").isEmpty)
         }
     }
 }
