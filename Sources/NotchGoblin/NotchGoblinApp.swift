@@ -121,9 +121,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let frame = panel.frame
         let left = screen.auxiliaryTopLeftArea
         let right = screen.auxiliaryTopRightArea
-        let notchCenter = (screen.safeAreaInsets.top > 0 && right.minX > left.maxX)
-            ? (left.maxX + right.minX) / 2
-            : screen.frame.midX
+        let notchCenter: CGFloat
+        if screen.safeAreaInsets.top > 0, let left, let right, right.minX > left.maxX {
+            notchCenter = (left.maxX + right.minX) / 2
+        } else {
+            notchCenter = screen.frame.midX
+        }
         panel.setFrameOrigin(NSPoint(x: notchCenter - frame.width / 2, y: screen.frame.maxY - frame.height))
         panel.orderFrontRegardless()
     }

@@ -57,10 +57,23 @@ final class GoblinDropView: NSView {
 @MainActor
 struct GoblinRootView: View {
     @ObservedObject var model: GoblinModel
-    @State private var pupilOffset: CGSize = .zero
-    @State private var blink = false
-    @State private var blinkTimer: Timer?
-    @State private var activityTimer: Timer?
+    @ObservedObject private var animation = GoblinAnimationState.shared
+    private var pupilOffset: CGSize {
+        get { animation.pupilOffset }
+        nonmutating set { animation.pupilOffset = newValue }
+    }
+    private var blink: Bool {
+        get { animation.blink }
+        nonmutating set { animation.blink = newValue }
+    }
+    private var blinkTimer: Timer? {
+        get { animation.blinkTimer }
+        nonmutating set { animation.blinkTimer = newValue }
+    }
+    private var activityTimer: Timer? {
+        get { animation.activityTimer }
+        nonmutating set { animation.activityTimer = newValue }
+    }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
