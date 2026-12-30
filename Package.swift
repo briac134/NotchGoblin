@@ -10,7 +10,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "GoblinCore"),
-        .executableTarget(name: "NotchGoblin", dependencies: ["GoblinCore"]),
+        .executableTarget(name: "NotchGoblin", dependencies: ["GoblinCore"], resources: [.process("Resources")]),
         .testTarget(name: "GoblinCoreTests", dependencies: ["GoblinCore"])
     ]
 )

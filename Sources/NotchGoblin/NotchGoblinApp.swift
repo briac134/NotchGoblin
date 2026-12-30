@@ -87,7 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func makePanel() {
-        panel = KoboldPanel(contentRect: NSRect(x: 0, y: 0, width: 540, height: 190), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel = KoboldPanel(contentRect: NSRect(x: 0, y: 0, width: 540, height: 250), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         panel.backgroundColor = .clear
         panel.isOpaque = false
@@ -96,7 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.ignoresMouseEvents = true
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         panel.isReleasedWhenClosed = false
-        let kobold = KoboldPeekView(frame: panel.contentView?.bounds ?? NSRect(x: 0, y: 0, width: 540, height: 190))
+        let kobold = KoboldPeekView(frame: panel.contentView?.bounds ?? NSRect(x: 0, y: 0, width: 540, height: 250))
         kobold.delegate = self
         panel.contentView = kobold
         koboldView = kobold
@@ -116,8 +116,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let notchCenter = physicalNotch ? (left.maxX + right.minX) / 2 : screen.frame.midX
         let originX = notchCenter - frame.width / 2
         panel.setFrameOrigin(NSPoint(x: originX, y: screen.frame.maxY - frame.height))
-        koboldView?.setNotchEdge(physicalNotch ? right.minX - originX : frame.width / 2 + 54,
-                                 physicalNotch: physicalNotch)
+        koboldView?.setNotch(centerX: physicalNotch ? (left.maxX + right.minX) / 2 - originX : frame.width / 2,
+                             safeTop: screen.safeAreaInsets.top,
+                             physicalNotch: physicalNotch)
     }
 
     private func installMonitors() {
@@ -145,6 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func pollCursor() {
         let point = NSEvent.mouseLocation
+        if isFileDrag { koboldView?.refreshPose(at: point) }
         if isFileDrag, let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }), screen != selectedScreen {
             positionPanel(on: screen)
             panel.orderFrontRegardless()

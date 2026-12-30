@@ -11,17 +11,20 @@ protocol KoboldDropDelegate: AnyObject {
     func acceptDrop(_ info: NSDraggingInfo) -> Bool
 }
 
-/// A transparent, code-drawn kobold peeking around the notch's right vertical edge.
+/// Pixel-art kobold hangs from the horizontal lower lip of the notch while a file is dragged.
 @MainActor
 final class KoboldPeekView: NSView {
     weak var delegate: KoboldDropDelegate?
     private(set) var draggingFile = false
     private var hasPhysicalNotch = false
+    private var edgeY: CGFloat = 148
+    private var centerX: CGFloat = 270
     private var peek: CGFloat = 0
     private var pull: CGFloat = 0
-    private var edgeX: CGFloat = 324
     private var animationTimer: Timer?
     private var message: String?
+    private var lastDragPoint: NSPoint = .zero
+    private let spriteSize = NSSize(width: 144, height: 150)
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -32,22 +35,35 @@ final class KoboldPeekView: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    func setNotchEdge(_ x: CGFloat, physicalNotch: Bool) {
+    func setNotch(centerX: CGFloat, safeTop: CGFloat, physicalNotch: Bool) {
         hasPhysicalNotch = physicalNotch
-        edgeX = min(max(110, x), bounds.maxX - 175)
+        self.centerX = min(max(spriteSize.width / 2 + 4, centerX), bounds.maxX - spriteSize.width / 2 - 4)
+        // safeAreaInsets.top is the physical notch's lower boundary; the art is placed entirely below it.
+        edgeY = bounds.maxY - (physicalNotch ? safeTop : 42)
         needsDisplay = true
     }
 
-    /// Keep mouse events and drops tightly bounded to the drawing; everything else passes through.
-    func acceptsPoint(_ point: NSPoint) -> Bool {
-        let y = bounds.maxY - 38
-        let shape = NSRect(x: edgeX - 40, y: y - 134, width: 188, height: 140)
-        return shape.contains(point)
+    private var spriteRect: NSRect {
+        NSRect(x: centerX - spriteSize.width / 2,
+               y: edgeY - spriteSize.height,
+               width: spriteSize.width, height: spriteSize.height)
     }
 
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        acceptsPoint(point) ? self : nil
+    /// Target spans the sprite's maximum reveal, including the hands at the notch lip.
+    /// Elsewhere the transparent panel remains click-through.
+    func acceptsPoint(_ point: NSPoint) -> Bool {
+        NSRect(x: spriteRect.minX - 10, y: edgeY - spriteSize.height - 10,
+               width: spriteRect.width + 20, height: spriteSize.height + 20).contains(point)
     }
+
+    func refreshPose(at screenPoint: NSPoint) {
+        guard let window else { return }
+        let windowPoint = window.convertPoint(fromScreen: screenPoint)
+        lastDragPoint = convert(windowPoint, from: nil)
+        needsDisplay = true
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { acceptsPoint(point) ? self : nil }
 
     func setDraggingFile(_ dragging: Bool) {
         guard draggingFile != dragging else { return }
@@ -63,20 +79,27 @@ final class KoboldPeekView: NSView {
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        lastDragPoint = convert(sender.draggingLocation, from: nil)
         guard hasFileURLs(sender.draggingPasteboard) else { return [] }
+        needsDisplay = true
         return acceptedOperation(from: sender.draggingSourceOperationMask)
     }
 
     private func acceptedOperation(from mask: NSDragOperation) -> NSDragOperation {
-        // Finder commonly offers only .move for local files. Trash is still performed
-        // explicitly by the delegate; AppKit does not perform a second file operation.
         if mask.contains(.move) { return .move }
         if mask.contains(.copy) { return .copy }
         if mask.contains(.generic) { return .generic }
         return []
     }
 
-    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { draggingEntered(sender) }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        lastDragPoint = convert(sender.draggingLocation, from: nil)
+        needsDisplay = true
+        return draggingEntered(sender)
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) { needsDisplay = true }
+
     override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
         hasFileURLs(sender.draggingPasteboard) && acceptedOperation(from: sender.draggingSourceOperationMask) != []
     }
@@ -106,15 +129,13 @@ final class KoboldPeekView: NSView {
         let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {
                 guard let self else { timer.invalidate(); return }
-                let t = min(1, (Date.timeIntervalSinceReferenceDate - started) / 0.42)
-                self.pull = CGFloat(1 - pow(1 - t, 3))
+                let t = min(1, (Date.timeIntervalSinceReferenceDate - started) / 0.48)
+                self.pull = CGFloat(t)
+                self.peek = CGFloat(1 - t * 0.45)
                 self.needsDisplay = true
                 if t >= 1 {
-                    self.pull = 0
-                    self.peek = 0
-                    timer.invalidate()
-                    self.animationTimer = nil
-                    self.needsDisplay = true
+                    self.pull = 0; self.peek = 0
+                    timer.invalidate(); self.animationTimer = nil; self.needsDisplay = true
                 }
             }
         }
@@ -128,8 +149,7 @@ final class KoboldPeekView: NSView {
             MainActor.assumeIsolated {
                 guard let self else { timer.invalidate(); return }
                 let t = min(1, (Date.timeIntervalSinceReferenceDate - started) / duration)
-                update(t)
-                self.needsDisplay = true
+                update(t); self.needsDisplay = true
                 if t >= 1 { timer.invalidate(); self.animationTimer = nil }
             }
         }
@@ -137,88 +157,62 @@ final class KoboldPeekView: NSView {
         RunLoop.main.add(timer, forMode: .common)
     }
 
+    private func drawFallbackNotch() {
+        let notch = NSBezierPath(roundedRect: NSRect(x: centerX - 74, y: bounds.maxY - 42, width: 148, height: 42), xRadius: 13, yRadius: 13)
+        NSColor(calibratedWhite: 0.025, alpha: 1).setFill(); notch.fill()
+    }
+
+    private func drawSprite(named name: String, in rect: NSRect, alpha: CGFloat = 1) {
+        // SwiftPM's generated Bundle.module accessor may point outside a hand-assembled .app.
+        // Prefer the explicitly copied resource bundle inside Contents/Resources, then fall back.
+        let bundleURL = Bundle.main.resourceURL?.appendingPathComponent("NotchGoblin_NotchGoblin.bundle")
+        let resourceBundle = bundleURL.flatMap { Bundle(url: $0) } ?? Bundle.module
+        guard let imageURL = resourceBundle.url(forResource: name, withExtension: "png"),
+              let image = NSImage(contentsOf: imageURL) else { return }
+        NSGraphicsContext.current?.imageInterpolation = .none
+        image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: alpha, respectFlipped: false, hints: [.interpolation: NSImageInterpolation.none])
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        let edgeY = bounds.maxY - 38
+        if !hasPhysicalNotch { drawFallbackNotch() }
+        guard draggingFile || peek > 0 || pull > 0 else { return }
+
+        let mousePoint: NSPoint
+        if let window { mousePoint = convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil) }
+        else { mousePoint = lastDragPoint }
+        let close = acceptsPoint(mousePoint)
+        let blink = Int(Date.timeIntervalSinceReferenceDate * 2.5) % 17 == 0
+        let state: String
+        if pull > 0.03 { state = "kobold-grabbing" }
+        else if close { state = "kobold-reaching" }
+        else if blink { state = "kobold-blink" }
+        else if draggingFile && mousePoint.x < centerX { state = "kobold-looking" }
+        else { state = "kobold-idle" }
+
+        var rect = spriteRect
+        rect.origin.y = edgeY - spriteSize.height * peek + pull * 28
+        // The source alpha is preserved; nearest-neighbor interpolation keeps pixel edges crisp.
+        drawSprite(named: state, in: rect)
+        if pull > 0.03 {
+            let fileAlpha = min(1, pull * 2)
+            let fileRect = NSRect(x: centerX - 12, y: edgeY - 25 + pull * 14, width: 24, height: 31)
+            NSColor(calibratedWhite: 0.96, alpha: fileAlpha).setFill()
+            NSBezierPath(roundedRect: fileRect, xRadius: 2, yRadius: 2).fill()
+            NSColor(calibratedRed: 0.34, green: 0.42, blue: 0.33, alpha: fileAlpha).setStroke()
+            let line = NSBezierPath(); line.lineWidth = 1.2
+            line.move(to: NSPoint(x: fileRect.minX + 5, y: fileRect.minY + 20)); line.line(to: NSPoint(x: fileRect.maxX - 5, y: fileRect.minY + 20))
+            line.move(to: NSPoint(x: fileRect.minX + 5, y: fileRect.minY + 14)); line.line(to: NSPoint(x: fileRect.maxX - 5, y: fileRect.minY + 14)); line.stroke()
+        }
         if let message, !message.isEmpty {
-            let bubbleRect = NSRect(x: edgeX - 210, y: bounds.maxY - 32, width: 196, height: 25)
-            let bubble = NSBezierPath(roundedRect: bubbleRect, xRadius: 9, yRadius: 9)
-            NSColor(calibratedWhite: 1, alpha: 0.94).setFill(); bubble.fill()
-            let attributes: [NSAttributedString.Key: Any] = [
-                .font: NSFont.systemFont(ofSize: 10, weight: .semibold),
-                .foregroundColor: NSColor(calibratedWhite: 0.12, alpha: 1)
-            ]
-            let text = (message as NSString)
-            let measured = text.size(withAttributes: attributes)
-            text.draw(at: NSPoint(x: bubbleRect.midX - measured.width / 2, y: bubbleRect.midY - measured.height / 2), withAttributes: attributes)
-        }
-        let notchRight = edgeX
-        if !hasPhysicalNotch {
-            let fallbackNotch = NSBezierPath(roundedRect: NSRect(x: notchRight - 108, y: bounds.maxY - 38, width: 108, height: 42), xRadius: 12, yRadius: 12)
-            NSColor(calibratedWhite: 0.025, alpha: 1).setFill()
-            fallbackNotch.fill()
-        }
-
-        // Face slides out from just behind the vertical notch edge.
-        let slide = (1 - peek) * 42
-        let retreat = pull * 48
-        let x = notchRight + 16 + slide + retreat
-        let y = edgeY - 61 - pull * 22
-        let skin = NSColor(calibratedRed: 0.67, green: 0.73, blue: 0.42, alpha: 1)
-        let hood = NSColor(calibratedRed: 0.17, green: 0.34, blue: 0.23, alpha: 1)
-        let dark = NSColor(calibratedRed: 0.08, green: 0.12, blue: 0.09, alpha: 1)
-
-        // Hood, pointed ears, face, alert eyes, and a small friendly grin.
-        NSBezierPath(ovalIn: NSRect(x: x - 37, y: y - 38, width: 78, height: 78)).alsoFill(hood)
-        for side in [CGFloat(-1), CGFloat(1)] {
-            let ear = NSBezierPath()
-            ear.move(to: NSPoint(x: x + side * 22, y: y + 18))
-            ear.line(to: NSPoint(x: x + side * 47, y: y + 46))
-            ear.curve(to: NSPoint(x: x + side * 10, y: y + 33), controlPoint1: NSPoint(x: x + side * 36, y: y + 43), controlPoint2: NSPoint(x: x + side * 18, y: y + 38))
-            ear.close(); ear.alsoFill(hood)
-        }
-        NSBezierPath(ovalIn: NSRect(x: x - 28, y: y - 31, width: 59, height: 62)).alsoFill(skin)
-        for side in [CGFloat(-1), CGFloat(1)] {
-            NSBezierPath(ovalIn: NSRect(x: x + side * 12 - 4, y: y + 1, width: 8, height: 11)).alsoFill(dark)
-            NSBezierPath(ovalIn: NSRect(x: x + side * 12 - 2, y: y + 7, width: 2.5, height: 2.5)).alsoFill(.white)
-        }
-        let smile = NSBezierPath(); smile.lineWidth = 2
-        smile.move(to: NSPoint(x: x - 8, y: y - 16))
-        smile.curve(to: NSPoint(x: x + 8, y: y - 16), controlPoint1: NSPoint(x: x - 2, y: y - 22), controlPoint2: NSPoint(x: x + 4, y: y - 22))
-        dark.setStroke(); smile.stroke()
-
-        // A little paper icon is pulled inward with the kobold after a successful drop.
-        if pull > 0.02 {
-            let fileRect = NSRect(x: notchRight + 9 + pull * 28, y: edgeY - 29 - pull * 24, width: 18, height: 23)
-            NSBezierPath(roundedRect: fileRect, xRadius: 2, yRadius: 2).alsoFill(NSColor(calibratedWhite: 0.97, alpha: min(1, pull * 2)))
-            let lines = NSBezierPath(); lines.lineWidth = 1
-            lines.move(to: NSPoint(x: fileRect.minX + 4, y: fileRect.minY + 15)); lines.line(to: NSPoint(x: fileRect.maxX - 4, y: fileRect.minY + 15))
-            lines.move(to: NSPoint(x: fileRect.minX + 4, y: fileRect.minY + 10)); lines.line(to: NSPoint(x: fileRect.maxX - 4, y: fileRect.minY + 10))
-            dark.setStroke(); lines.stroke()
-        }
-
-        // A pair of hands grip the exposed screen-facing edge of the notch.
-        for level in [CGFloat(0), CGFloat(1)] {
-            let hy = edgeY - 30 - level * 34 - pull * 18
-            let hx = notchRight + 2 + pull * 14
-            let palm = NSBezierPath(ovalIn: NSRect(x: hx - 5, y: hy - 7, width: 18, height: 14))
-            palm.alsoFill(skin); hood.setStroke(); palm.lineWidth = 1.2; palm.stroke()
-            // Fingers curl back toward the notch edge; palm stays on the visible side.
-            for finger in 0..<3 {
-                let fy = hy - 4 + CGFloat(finger) * 4
-                let path = NSBezierPath(); path.lineWidth = 3.2; path.lineCapStyle = .round
-                path.move(to: NSPoint(x: hx + 2, y: fy))
-                path.curve(to: NSPoint(x: notchRight - 5 + pull * 14, y: fy - 2),
-                           controlPoint1: NSPoint(x: notchRight + 15 + pull * 14, y: fy + 2),
-                           controlPoint2: NSPoint(x: notchRight + 7 + pull * 14, y: fy - 4))
-                skin.setStroke(); path.stroke()
-            }
+            let bubbleRect = NSRect(x: centerX - 104, y: bounds.maxY - 30, width: 208, height: 24)
+            NSColor(calibratedWhite: 1, alpha: 0.95).setFill()
+            NSBezierPath(roundedRect: bubbleRect, xRadius: 8, yRadius: 8).fill()
+            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10, weight: .semibold), .foregroundColor: NSColor(calibratedWhite: 0.12, alpha: 1)]
+            let text = message as NSString; let size = text.size(withAttributes: attrs)
+            text.draw(at: NSPoint(x: bubbleRect.midX - size.width / 2, y: bubbleRect.midY - size.height / 2), withAttributes: attrs)
         }
     }
 
     deinit { animationTimer?.invalidate() }
-}
-
-private extension NSBezierPath {
-    func alsoFill(_ color: NSColor) { color.setFill(); fill() }
 }
